@@ -31,3 +31,4 @@ process raccoonFinalFilter {
     seqkit grep -vp $outgroupID adarMasked.fasta > finalMasked.fasta
     """
 }
+

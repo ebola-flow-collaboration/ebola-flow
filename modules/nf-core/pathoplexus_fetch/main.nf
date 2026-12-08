@@ -40,7 +40,7 @@ process PATHOPLEXUS_FETCH {
         "https://lapis.pathoplexus.org/${organism}/sample/unalignedNucleotideSequences?${date_from_param}${date_to_param}${submitted_date_param}${length_from_param}versionStatus=LATEST_VERSION" \\
         -o ${prefix}.fasta
 
-    # Download metadata as JSON
+    # Download metadata as TSV
     curl -f -sS \\
         "https://lapis.pathoplexus.org/${organism}/sample/details?${date_from_param}${date_to_param}${submitted_date_param}${length_from_param}versionStatus=LATEST_VERSION" \\
         -o metadata.json

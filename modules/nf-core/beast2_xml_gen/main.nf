@@ -30,7 +30,7 @@ process BEAST2_XML_GEN {
     def store_state_every     = args.store_state_every ? "store_state_every=${args.store_state_every}," : ''
     def use_initial_tree      = initial_tree.name != 'NO_FILE' ? 'True' : 'False'
     """
-    #!/usr/bin/env python
+    #!/usr/bin/env python3
 
     from dark.fasta import FastaReads
     from beast2xml.beast2 import BEAST2XML

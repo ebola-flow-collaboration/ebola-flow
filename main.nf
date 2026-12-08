@@ -43,7 +43,8 @@ include { TEMPEST_METADATA                   } from './modules/nf-core/tempest_m
 include { TEMPEST_METADATA as TEMPEST_METADATA_NO_REF } from './modules/nf-core/tempest_metadata/main'
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline'
-//include { raccoonQC } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline/raccoonSubworkflow.nf'
+include { concatFastaAndMetadata } from './modules/Basic/main'
+//include { raccoonQC } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline/raccoonSubworkflow'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -202,14 +203,21 @@ workflow EBOLAFLOW {
 
         // Merge main FASTA + cleaned outgroup FASTA before alignment
         ch_fasta_for_alignment = ch_fasta
-            .combine(ch_outgroup_fasta_clean.map { meta, fasta -> fasta })
-            .map { meta, main_fasta, outgroup_fasta ->
-                tuple(meta, [main_fasta, outgroup_fasta])
+            .combine(ch_outgroup_fasta_clean)
+            .map { meta, main_fasta, outgroup_meta, outgroup_fasta ->
+                tuple([meta, outgroup_meta], [main_fasta, outgroup_fasta])
             }
     } else {
         ch_fasta_for_alignment = ch_fasta
     }
 
+    //
+    // MODULE: Running the Raccoon subworkflow
+    //
+    concatFastaAndMetadata(ch_fasta_for_alignment)
+    concatFastaAndMetadata.out.outgroups.view()
+    // raccoonQC(concatFastaAndMetadata.out.concat, concatFastaAndMetadata.out.outgroups)
+    
     //
     // MODULE: Align sequences using Nextclade
     //
