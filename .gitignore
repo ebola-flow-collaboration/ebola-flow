@@ -1,6 +1,7 @@
 .nextflow*
 .ipynb_checkpoints/
 .vscode/
+TMP/
 work/
 /data/
 results/

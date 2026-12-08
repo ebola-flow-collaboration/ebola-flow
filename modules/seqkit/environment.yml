@@ -1,0 +1,6 @@
+name: raccoon
+channels:
+  - bioconda
+  - conda-forge
+dependencies:
+  - seqkit

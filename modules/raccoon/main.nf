@@ -1,0 +1,159 @@
+// Raccoon process for alignment QC
+
+process raccoonSeqQC {
+    conda "${moduleDir}/environment.yml"
+
+    input:
+    path unAlignedFasta
+    path metadata
+    val outgroups
+
+    output:
+    path "seqQC.fasta", emit: seqQCFasta
+    path "*html", emit: seqQCHTML
+    path "*issues.csv", emit: seqQCissues
+    env 'outgroupSeqs', emit: normalizedOutgroups
+
+    script:
+    """
+    raccoon seq-qc -f $unAlignedFasta -m $metadata \
+        --metadata-id-field accessionVersion --metadata-location-field geoLocCountry \
+        --metadata-date-field sampleCollectionDate -o seqQC.fasta
+
+    # Now to find the outgroup sequences
+    outgroupSeqs=\$(grep -Ff "$outgroups" seqQC.fasta | tr -d ">" | paste -sd, -)
+    """
+
+    stub:
+    """
+    touch seqQC.fasta
+    touch seq-qc_report.html
+    touch seq_qc_metadata_issues.csv
+    """
+}
+
+// This performs the alignment QC
+process raccoonAlignQC {
+    conda "${moduleDir}/environment.yml"
+
+    input:
+    path alignedFasta
+
+    output:
+    path "mask_sites.csv", emit: maskSites
+    path "aln-qc_report.html", emit: alignQCHTML
+
+    script:
+    """
+    raccoon aln-qc $alignedFasta -d ./
+    """
+
+    stub:
+    """
+    touch mask_sites.csv
+    touch aln-qc_report.html
+    """
+}
+
+// Need to mask the sites from the alignment QC. This is what will allow it
+process raccoonMasking {
+    conda "${moduleDir}/environment.yml"
+
+    input:
+    path alignedFasta
+    path maskSites
+
+    output:
+    tuple path("maskedAlignment.fasta"), path(maskSites), emit: maskSites
+    path "mask_report.html", emit: maskHTML
+
+    script:
+    """
+    raccoon mask --mask-file $maskSites --mask-character N -o maskedAlignment.fasta \
+        -d ./ $alignedFasta
+    """
+
+    stub:
+    """
+    touch maskedAlignment.fasta
+    touch mask_report.html
+    """
+}
+
+// Need to next remove the outgroup from the tree
+process outgroupRemoval {
+    conda "${moduleDir}/environment.yml"
+
+    input:
+    tuple path(phylo), path(ASR) // The tree and ASR file
+    val outgroupID // The outgroup
+
+    output:
+    tuple path("no_outgroup.treefile"), path(ASR), emit: noOutgroupPhylo
+
+    script:
+    """
+    jclusterfunk prune -i $phylo -t $outgroupID -o no_outgroup.treefile
+    """
+}
+
+// Still a WIP as I'm waiting on initial tests
+process raccoonTreeQC {
+    conda "${moduleDir}/environment.yml"
+
+    input:
+    tuple path(maskedFasta), path(maskSites) // The masked alignment file
+    tuple path(phylo), path(ASR) // The IQTREE file
+    val outgroupID // The outgroup
+
+    output:
+    path "tree-qc_report.html", emit: treeHTML
+    path "*phylo_flags.csv", emit: phyloFlags
+
+    script:
+    """
+    raccoon tree-qc -t $phylo --alignment $maskedFasta \
+        --mask-file $maskSites \
+        --run-adar --asr-state $ASR -d ./ \
+        --outgroup-ids $outgroupID
+    """
+
+    stub:
+    """
+    touch tree-qc_report.html
+    """
+}
+
+// Final site masking
+process raccoonFinalFilter {
+    conda "${moduleDir}/environment.yml"
+
+    input:
+    path maskedFasta
+    path phyloFlags
+    val outgroupID
+
+    output:
+    path "finalMasked.fasta", emit: finalMasked
+
+    script:
+    """
+    # First, let's start with checking for long branches
+    if grep -q "long_branch" $phyloFlags; then
+        seqkit grep -vnp \$(grep "long_branch" $phyloFlags | cut -f 3 -d ,) $maskedFasta > longBranchMasked.fasta
+    else # no long branches
+        cp -L $maskedFasta longBranchMasked.fasta # -L since it might be a symlink
+    fi
+
+    # Next, let's filter out the ADAR sites. We're going to be conservative here and filter them across the alignment 
+    if grep -q "adar" $phyloFlags ; then
+        seqkit mutate -p <(grep ",adar," $phyloFlags | cut -f 1 -d , | sort -un | awk '{print \$1 ":N"}' | sort -u -t: -k1,1n | paste -sd, -) longBranchMasked.fasta > adarMasked.fasta
+    else # no ADAR sites
+        cp longBranchMasked.fasta adarMasked.fasta
+    fi
+
+    # Finally, let's remove the outgroup
+    seqkit grep -vp $outgroupID adarMasked.fasta > finalMasked.fasta
+
+    """
+}

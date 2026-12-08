@@ -1,0 +1,9 @@
+name: raccoon
+channels:
+  - bioconda
+  - conda-forge
+dependencies:
+  - jclusterfunk
+  - pip
+  - pip:
+    - git+https://github.com/artic-network/raccoon

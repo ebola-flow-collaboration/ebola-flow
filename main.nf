@@ -43,6 +43,7 @@ include { TEMPEST_METADATA                   } from './modules/nf-core/tempest_m
 include { TEMPEST_METADATA as TEMPEST_METADATA_NO_REF } from './modules/nf-core/tempest_metadata/main'
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline'
+//include { raccoonQC } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline/raccoonSubworkflow.nf'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
