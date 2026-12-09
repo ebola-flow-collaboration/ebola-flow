@@ -44,7 +44,7 @@ include { TEMPEST_METADATA as TEMPEST_METADATA_NO_REF } from './modules/nf-core/
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline'
 include { concatFastaAndMetadata } from './modules/Basic/main'
-//include { raccoonQC } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline/raccoonSubworkflow'
+include { raccoonQC } from './subworkflows/raccoonSubworkflow'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -202,27 +202,34 @@ workflow EBOLAFLOW {
         }
 
         // Merge main FASTA + cleaned outgroup FASTA before alignment
+
         ch_fasta_for_alignment = ch_fasta
             .combine(ch_outgroup_fasta_clean)
-            .map { meta, main_fasta, outgroup_meta, outgroup_fasta ->
-                tuple([meta, outgroup_meta], [main_fasta, outgroup_fasta])
+            .combine(ch_metadata)
+            .combine(CLEAN_OUTGROUP.out.dates.map { meta, tsv -> tsv })
+            .map { meta, main_fasta, outgroup_meta, outgroup_fasta, main_metadata, outgroup_metadata ->
+                tuple([main_metadata, outgroup_metadata], [main_fasta, outgroup_fasta])
             }
     } else {
         ch_fasta_for_alignment = ch_fasta
+            .combine(ch_metadata)
+            .map { meta, fasta, metadata ->
+                tuple([metadata], [fasta])
+            }
     }
 
     //
     // MODULE: Running the Raccoon subworkflow
     //
     concatFastaAndMetadata(ch_fasta_for_alignment)
-    concatFastaAndMetadata.out.outgroups.view()
-    // raccoonQC(concatFastaAndMetadata.out.concat, concatFastaAndMetadata.out.outgroups)
+    raccoonQC(concatFastaAndMetadata.out.concat, concatFastaAndMetadata.out.outgroups)
     
     //
     // MODULE: Align sequences using Nextclade
     //
+/*
     NEXTCLADE_RUN(
-        ch_fasta_for_alignment,
+        raccoonQC.out.qcedAlignment,
         NEXTCLADE_DATASETGET.out.dataset
     )
 
@@ -684,6 +691,7 @@ workflow EBOLAFLOW {
     BEAST_PYPE_SUMMARY_TREE_REPORT(ch_summary_tree_report_input)
     } // end stop_after != 'beast2_xml_gen'
     } // end stop_after != 'treetime'/'iqtree'/'nextclade'
+    */
 }
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -17,11 +17,13 @@ process raccoonSeqQC {
     script:
     """
     raccoon seq-qc -f $unAlignedFasta -m $metadata \
-        --metadata-id-field accessionVersion --metadata-location-field geoLocCountry \
-        --metadata-date-field sampleCollectionDate -o seqQC.fasta
+        --metadata-id-field "accessionVersion" --metadata-location-field "geoLocCountry" \
+        --metadata-date-field "sampleCollectionDate" -o seqQC.fasta
 
     # Now to find the outgroup sequences
-    outgroupSeqs=\$(grep -Ff "$outgroups" seqQC.fasta | tr -d ">" | paste -sd, -)
+    # outgroups is a newline-separated string of IDs, so write it to a file for grep -f
+    printf '%s\\n' "$outgroups" > outgroupIDs.txt
+    outgroupSeqs=\$(grep -Ff outgroupIDs.txt seqQC.fasta | tr -d ">" | paste -sd, -)
     """
 
     stub:

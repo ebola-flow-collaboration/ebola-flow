@@ -1,0 +1,6 @@
+channels:
+  - conda-forge
+dependencies:
+  - curl
+  - pandas >=2.2.1
+  - python

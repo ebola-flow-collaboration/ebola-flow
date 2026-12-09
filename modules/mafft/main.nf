@@ -1,6 +1,6 @@
 // Making our alignment
 process mafftAlign{
-	conda "${moduleDir}/environment.yml"
+	//conda "${moduleDir}/environment.yml"
 
 	input:
 		path unAlignedFasta

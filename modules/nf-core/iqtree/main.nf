@@ -125,11 +125,12 @@ process IQTREE {
 
 // Raccoon IQTREE command. Going to be used until I figure out what's happening above
 process raccoonIQTREE{
+    cpus 16
     conda "${moduleDir}/environment.yml"
 
     input:
         path maskedAlignment
-        path outgroupID
+        val outgroupID
 
     output:
         tuple path("Phylo.treefile"), path("Phylo.state"), emit: phylo
