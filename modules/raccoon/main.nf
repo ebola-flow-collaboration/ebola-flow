@@ -95,11 +95,12 @@ process outgroupRemoval {
 
     script:
     """
-    jclusterfunk prune -i $phylo -t $outgroupID -o no_outgroup.treefile
+    # outgroupID is comma-separated; write one taxon per line for --taxonfile
+    printf '%s' "HEAD,$outgroupID" | tr ',' '\n' | sed '/^\$/d' > outgroupTaxa.txt # HEAD is included as jclusterfunk assumes there is a header
+    jclusterfunk prune -i $phylo --taxon-file outgroupTaxa.txt -o no_outgroup.treefile
     """
 }
-
-// Still a WIP as I'm waiting on initial tests
+// Calculating the ADAR sites
 process raccoonTreeQC {
     conda "${moduleDir}/environment.yml"
 
@@ -149,13 +150,13 @@ process raccoonFinalFilter {
 
     # Next, let's filter out the ADAR sites. We're going to be conservative here and filter them across the alignment 
     if grep -q "adar" $phyloFlags ; then
-        seqkit mutate -p <(grep ",adar," $phyloFlags | cut -f 1 -d , | sort -un | awk '{print \$1 ":N"}' | sort -u -t: -k1,1n | paste -sd, -) longBranchMasked.fasta > adarMasked.fasta
+        seqkit mutate -p \$(grep ",adar," $phyloFlags | cut -f 1 -d , | sort -un | awk '{print \$1 ":N"}' | sort -u -t: -k1,1n | paste -sd, -) longBranchMasked.fasta > adarMasked.fasta
     else # no ADAR sites
         cp longBranchMasked.fasta adarMasked.fasta
     fi
 
     # Finally, let's remove the outgroup
-    seqkit grep -vp $outgroupID adarMasked.fasta > finalMasked.fasta
+    seqkit grep -vf <(printf '%s' "$outgroupID" | tr ',' '\n' | sed '/^\$/d') adarMasked.fasta > finalMasked.fasta
 
     """
 }

@@ -1,5 +1,1 @@
-channels:
-  - conda-forge
-  - bioconda
-dependencies:
-  - bioconda::seqkit=2.9.0
+../../../condaEnvironments/seqkit.yml

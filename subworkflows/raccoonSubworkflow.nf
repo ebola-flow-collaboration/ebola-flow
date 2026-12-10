@@ -3,8 +3,8 @@
 // Importing the required processes
 
 include { mafftAlign } from '../modules/mafft/main'
-include { raccoonSeqQC; raccoonAlignQC; raccoonMasking; raccoonTreeQC; outgroupRemoval } from '../modules/raccoon/main'
-include { raccoonFinalFilter } from '../modules/seqkit/main'
+include { raccoonSeqQC; raccoonAlignQC; raccoonMasking; raccoonTreeQC; outgroupRemoval; raccoonFinalFilter } from '../modules/raccoon/main'
+//include { raccoonFinalFilter } from '../modules/seqkit/main'
 include { raccoonIQTREE } from '../modules/nf-core/iqtree/main'
 
 workflow raccoonQC {
@@ -40,4 +40,5 @@ workflow raccoonQC {
 
     emit:
         qcedAlignment = raccoonFinalFilter.out.finalMasked
+        outgroups = normalizedOutgroups
 }

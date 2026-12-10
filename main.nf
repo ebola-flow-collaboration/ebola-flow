@@ -88,14 +88,14 @@ workflow EBOLAFLOW {
         ch_pathoplexus_timestamp = channel.of(file('NO_FILE'))
     } else {
         ch_pathoplexus_meta = channel.of(
-            [id: params.pathoplexus_organism, organism: params.pathoplexus_organism, date_from: params.pathoplexus_date_from ?: '']
+            [id: params.pathoplexus_organism, organism: params.pathoplexus_organism, date_from: params.pathoplexus_date_from ?: '', date_to: params.pathoplexus_date_to ?: '']
         )
 
         // If check_new_submissions is enabled, gate PATHOPLEXUS_FETCH on the check result
         if (params.check_new_submissions) {
             ch_pathoplexus_meta = ch_proceed
                 .map { meta ->
-                    [id: params.pathoplexus_organism, organism: params.pathoplexus_organism, date_from: params.pathoplexus_date_from ?: '']
+                    [id: params.pathoplexus_organism, organism: params.pathoplexus_organism, date_from: params.pathoplexus_date_from ?: '', date_to: params.pathoplexus_date_to ?: '']
                 }
         }
 

@@ -1,6 +1,5 @@
-name: raccoon
 channels:
-  - bioconda
   - conda-forge
+  - bioconda
 dependencies:
-  - seqkit
+  - bioconda::seqkit=2.9.0
