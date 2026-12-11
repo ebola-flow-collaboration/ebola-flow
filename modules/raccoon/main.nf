@@ -181,7 +181,7 @@ process raccoonFinalFilter {
     seqkit grep -vf <(printf '%s' "$outgroupID" | tr ',' '\n' | sed '/^\$/d') adarMasked.fasta > finalMasked.fasta
 
     # Now to make sure the metadata matches the final alignment
-    grep -f <(grep ">" finalMasked.fasta | cut -f 1 -d '|' | tr -d '>') $metadata > finalMetadata.tsv
+    cat <(head -n 1 $metadata) <(grep -f <(grep ">" finalMasked.fasta | cut -f 1 -d '|' | tr -d '>') $metadata) > finalMetadata.tsv
 
     """
 }

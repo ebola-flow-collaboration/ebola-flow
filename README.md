@@ -10,8 +10,8 @@ The pipeline performs the following steps:
 
 1. **Check for new submissions** *(optional, daily_run profile)* — query Pathoplexus for today's submissions; exit early if none found, producing a README.md with the last submission date
 2. **Fetch sequences & metadata** from Pathoplexus (or use local FASTA), filtering by minimum sequence length (default 18,000 bp)
-3. **Clean metadata** — convert JSON→TSV, filter excluded IDs (supports both `accession` and `accessionVersion` lookups), remove sequences with invalid collection dates
-4. **Filter FASTA** — remove excluded/invalid sequences via seqkit
+3. **Clean metadata** — convert JSON→TSV and remove sequences with invalid collection dates
+4. **Filter FASTA** — remove invalid sequences via seqkit
 5. **Trim sequences** *(optional)* — trim all sequences to a maximum length (default 18,900 bp) to remove trailing noise
 6. **Fetch outgroup sequences** *(optional)* — download additional sequences from Pathoplexus within a specified date range for tree rooting context
 7. **Clean outgroup** — cross-reference against the Nextclade reference to avoid duplicates, round incomplete dates to mid-month
@@ -84,7 +84,6 @@ Environments will need to be rebuilt if:
 ```bash
 nextflow run main.nf \
     --template_xml ./template_beast_xmls/for_use_in_tests/coal_exp_fixed_clock_1_2e-3.xml \
-    --exclude_ids ./conf/exclude_list.txt \
     --beast_repeats 3 \
     --build_initial_tree true \
     --outdir results \
@@ -201,7 +200,6 @@ Profiles are defined as `.config` files in the `conf/` directory. To create a ne
        // ]
 
        // Sequence filtering
-       exclude_ids                = "${projectDir}/conf/exclude_list.txt"
        filter_invalid_dates       = true
        trim_max_length            = 18900     // Trim sequences to this length (null to disable)
 
@@ -271,39 +269,6 @@ Profiles are defined as `.config` files in the `conf/` directory. To create a ne
 > ```bash
 > nextflow run main.nf -profile ad_hoc,mamba --beast_repeats 5 --outdir ./my_results --stop_after treetime
 > ```
-
-### Exclude list format
-
-The exclude list (`exclude_ids` parameter) is a CSV file with a header row and the following columns:
-
-| Column | Required | Description |
-|--------|----------|-------------|
-| `accession` | Yes | The sequence ID to exclude (see supported formats below) |
-| `reason_for_removal` | No | Free-text reason the sequence was excluded (e.g. `Signatures of ADAR editing`) |
-| `source_for_reason` | No | Where the exclusion decision came from (e.g. a publication/virological.org URL, reviewer, or ticket) |
-
-Only the `accession` column is used for filtering; `reason_for_removal` and `source_for_reason` are for provenance/record-keeping and may be left blank. The `accession` column supports two formats:
-
-- **`accessionVersion`** (e.g., `PP_006X5RB.1`) — matched directly against sequence IDs
-- **`accession`** (e.g., `PP_006X5RB`) — looked up in the metadata's `accession` field and resolved to the full `accessionVersion`
-
-This allows you to exclude sequences using either format without needing to know the exact version suffix.
-
-Example:
-
-```csv
-accession,reason_for_removal,source_for_reason
-PP_006Y8S4,,
-PP_00764QW,Signatures of ADAR editing,https://virological.org/t/phylodynamics-and-evolution-of-the-2026-bundibugyo-virus-circulating-in-the-democratic-republic-of-the-congo-insights-from-a-100-day-window-of-genomic-sequencing/1046
-```
-
-The `CLEAN_METADATA` step publishes an `<prefix>_excluded_samples.csv` file to
-`<outdir>/clean_metadata`. This is a provenance record of every sample actually
-removed during the run — it combines the matched exclude-list entries with any
-sequences dropped for having an invalid collection date (reason
-`Invalid collection date (not YYYY-MM-DD): <value>`, source
-`clean_metadata date filter`). Columns: `accessionVersion`, `accession`,
-`reason_for_removal`, `source_for_reason`.
 
 ## Running on a HPC with SLURM
 

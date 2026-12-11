@@ -105,15 +105,10 @@ workflow EBOLAFLOW {
         ch_pathoplexus_timestamp = PATHOPLEXUS_FETCH.out.timestamp.map { meta, ts -> ts }
 
         //
-        // MODULE: Clean metadata (JSON→TSV, filter excluded IDs, filter invalid dates)
+        // MODULE: Clean metadata (JSON→TSV, filter invalid dates)
         //
-        ch_exclude_ids = params.exclude_ids
-            ? channel.fromPath(params.exclude_ids, checkIfExists: true)
-            : channel.of(file('NO_FILE'))
-
         ch_clean_meta_input = PATHOPLEXUS_FETCH.out.metadata
-            .combine(ch_exclude_ids)
-            .map { meta, json_file, ids -> tuple(meta, json_file, ids) }
+            .map { meta, json_file -> tuple(meta, json_file) }
 
         CLEAN_METADATA(ch_clean_meta_input)
         ch_metadata = CLEAN_METADATA.out.metadata.map { meta, tsv -> tsv }.first()
@@ -234,27 +229,13 @@ workflow EBOLAFLOW {
         qcedAlignment,
         NEXTCLADE_DATASETGET.out.dataset
     )
-/*
+    ch_metadata = raccoonQC.out.metadata.first()
+
     //
     // MODULE: Optionally build a genetic distance tree with IQ-TREE
     //
     if (build_tree || build_with_ref) {
-        if (build_with_ref && has_outgroup) {
-            // Root at MRCA of reference + outgroup sequences (comma-separated for IQ-TREE -o)
-            ch_outgroup_ids_for_iqtree = racconQC.out.outgroups
-
-            ch_outgroup = ch_ref_id
-                .combine(ch_outgroup_ids_for_iqtree)
-                .map { items -> [items].flatten().findAll { it != null && it != '' }.join(',') }
-        } else if (build_with_ref) {
-            // Reference only (no outgroup)
-            ch_outgroup = ch_ref_id
-        } else if (has_outgroup) {
-            // Root at first outgroup sequence when using outgroup without reference
-            ch_outgroup = raccoonQC.out.outgroups
-        } else {
-            ch_outgroup = channel.of('')
-        }
+        ch_outgroup = build_with_ref ? ch_ref_id : channel.of('')
 
         ch_iqtree_input = NEXTCLADE_RUN.out.fasta_aligned
             .map { meta, fasta -> tuple(meta, fasta, []) }
@@ -278,36 +259,19 @@ workflow EBOLAFLOW {
 
         if (build_with_ref) {
             // Generate TempEst metadata with reference included (for iqtree output)
-            ch_tempest_meta_input = CLEAN_METADATA.out.metadata
-
-            // Get outgroup dates channel (if outgroup was fetched)
-            if (has_outgroup) {
-                ch_outgroup_dates = CLEAN_OUTGROUP.out.dates.map { meta, tsv -> tsv }
-            } else {
-                ch_outgroup_dates = channel.of(file('NO_FILE'))
-            }
+            ch_tempest_meta_input = raccoonQC.out.metadata
+                .map { metadata -> tuple([id: 'ADAR-Filtered'], metadata) }
 
             TEMPEST_METADATA(
                 ch_tempest_meta_input,
                 ch_ref_id,
                 channel.of(params.reference_date ?: ''),
                 channel.of(true),
-                ch_outgroup_dates
+                channel.of(file('NO_FILE'))
             )
 
-            // Collect outgroup + ref IDs for rerooting/pruning in TreeTime
-            if (has_outgroup) {
-                ch_outgroup_ids = SEQKIT_GREP_OUTGROUP.out.fasta
-                    .map { meta, fasta ->
-                        fasta.readLines().findAll { it.startsWith('>') }.collect { it.replaceFirst('^>', '').split('\\s+')[0] }
-                    }
-
-                ch_reroot_ids = ch_ref_id
-                    .combine(ch_outgroup_ids)
-                    .map { items -> [items].flatten().findAll { it != null && it != '' } }
-            } else {
-                ch_reroot_ids = ch_ref_id.map { id -> [id] }
-            }
+            // Root and prune at the reference included by Nextclade
+            ch_reroot_ids = ch_ref_id.map { id -> [id] }
 
             //
             // MODULE: ITERATIVE_TREETIME — iterative clock filtering, stats, plots, and tree outputs
@@ -348,17 +312,19 @@ workflow EBOLAFLOW {
 
             //
             // MODULE: COMBINE_REMOVED_SEQUENCES — consolidate all removed sequences
-            // Combines clean_metadata's excluded_samples.csv (exclude-list hits and
-            // invalid-date removals) with iterative_treetime's all_outliers.tsv
+            // Combines clean_metadata's excluded_samples.csv (invalid-date removals)
+            // with iterative_treetime's all_outliers.tsv
             // (clock outliers) into one CSV documenting what was removed and why.
             //
-            ch_removed_input = CLEAN_METADATA.out.excluded_samples
-                .join(ITERATIVE_TREETIME.out.outliers)
-                .map { meta, excluded, outliers ->
-                    tuple(meta, excluded, outliers)
-                }
+            if (!params.fasta) {
+                ch_removed_input = CLEAN_METADATA.out.excluded_samples
+                    .join(ITERATIVE_TREETIME.out.outliers)
+                    .map { meta, excluded, outliers ->
+                        tuple(meta, excluded, outliers)
+                    }
 
-            COMBINE_REMOVED_SEQUENCES(ch_removed_input)
+                COMBINE_REMOVED_SEQUENCES(ch_removed_input)
+            }
 
             //
             // MODULE: DOWNSAMPLE (optional) — residual-based temporal downsampling
@@ -427,24 +393,10 @@ workflow EBOLAFLOW {
                 channel.of(file('NO_FILE'))
             )
         } else {
-            // build_initial_tree (without reference) — may still have outgroup to prune
-            if (has_outgroup) {
-                ch_outgroup_ids_only = SEQKIT_GREP_OUTGROUP.out.fasta
-                    .map { meta, fasta ->
-                        fasta.readLines().findAll { it.startsWith('>') }.collect { it.replaceFirst('^>', '').split('\\s+')[0] }
-                    }
-                    .flatten()
-                    .collect()
-                    .map { ids -> ids }
+            // build_initial_tree without reference — no outgroup remains in the alignment
+            ch_reroot_ids_no_ref = channel.of([])
 
-                ch_reroot_ids_no_ref = ch_outgroup_ids_only
-            } else {
-                ch_reroot_ids_no_ref = channel.of([])
-            }
-
-            def do_remove = has_outgroup
-
-            // ITERATIVE_TREETIME (no reference — use outgroup or default rerooting)
+            // ITERATIVE_TREETIME (no reference or outgroup rerooting)
             ch_treetime_input_noref = IQTREE.out.phylogeny
                 .combine(NEXTCLADE_RUN.out.fasta_aligned.map { meta, fasta -> fasta })
                 .combine(ch_metadata)
@@ -476,13 +428,15 @@ workflow EBOLAFLOW {
             //
             // MODULE: COMBINE_REMOVED_SEQUENCES — consolidate all removed sequences
             //
-            ch_removed_input_noref = CLEAN_METADATA.out.excluded_samples
-                .join(ITERATIVE_TREETIME.out.outliers)
-                .map { meta, excluded, outliers ->
-                    tuple(meta, excluded, outliers)
-                }
+            if (!params.fasta) {
+                ch_removed_input_noref = CLEAN_METADATA.out.excluded_samples
+                    .join(ITERATIVE_TREETIME.out.outliers)
+                    .map { meta, excluded, outliers ->
+                        tuple(meta, excluded, outliers)
+                    }
 
-            COMBINE_REMOVED_SEQUENCES(ch_removed_input_noref)
+                COMBINE_REMOVED_SEQUENCES(ch_removed_input_noref)
+            }
 
             // FILTER_SEQUENCES
             if (params.downsample_to) {
@@ -688,7 +642,6 @@ workflow EBOLAFLOW {
     BEAST_PYPE_SUMMARY_TREE_REPORT(ch_summary_tree_report_input)
     } // end stop_after != 'beast2_xml_gen'
     } // end stop_after != 'treetime'/'iqtree'/'nextclade'
-    */
 }
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

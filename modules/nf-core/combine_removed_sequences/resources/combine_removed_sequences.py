@@ -2,8 +2,7 @@
 """Combine excluded-samples and clock-outlier records into one report.
 
 Merges:
-  * clean_metadata's ``*_excluded_samples.csv`` (exclude-list hits and
-    invalid-date removals), columns:
+  * clean_metadata's ``*_excluded_samples.csv`` (invalid-date removals), columns:
     accessionVersion, accession, reason_for_removal, source_for_reason
   * iterative_treetime's ``all_outliers.tsv`` (TreeTime clock outliers),
     columns: iteration, name, given_date, apparent_date, z-score, diagnosis

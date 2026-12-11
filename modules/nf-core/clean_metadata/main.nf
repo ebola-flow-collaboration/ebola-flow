@@ -8,7 +8,7 @@ process CLEAN_METADATA {
         'biocontainers/pandas:2.2.1' }"
 
     input:
-    tuple val(meta), path(metadata_json), path(exclude_ids)
+    tuple val(meta), path(metadata_json)
 
     output:
     tuple val(meta), path("*_metadata_raw.tsv")   , emit: metadata_raw
@@ -33,7 +33,6 @@ process CLEAN_METADATA {
     import re
     import json
     import pandas as pd
-    from pathlib import Path
     from importlib.metadata import version as _pkg_version
 
     # --- Convert JSON to DataFrame ---
@@ -46,8 +45,7 @@ process CLEAN_METADATA {
 
     ids_to_remove = set()
 
-    # Provenance records for each excluded sample. Maps accessionVersion (or the
-    # raw accession when it can't be resolved) -> dict with reason/source fields.
+    # Provenance records for samples removed by the invalid-date filter.
     excluded_records = {}
 
     def record_exclusion(seq_id, accession, reason, source):
@@ -68,40 +66,6 @@ process CLEAN_METADATA {
                 rec['source_for_reason'] = '; '.join(
                     [s for s in [rec['source_for_reason'], source] if s]
                 )
-
-    # --- Filter by exclude list ---
-    # The exclude list is a CSV with a header and the columns:
-    #   accession, reason_for_removal, source_for_reason
-    # The 'accession' column supports both accessionVersion (e.g. PP_006X5RB.1)
-    # and accession (e.g. PP_006X5RB). If an accession without a version is
-    # given, it is looked up in the metadata to resolve the full accessionVersion.
-    exclude_file = Path('${exclude_ids}')
-    if exclude_file.exists() and exclude_file.stat().st_size > 0:
-        accession_to_version = {}
-        if 'accession' in df.columns and '${sample_id_field}' in df.columns:
-            accession_to_version = dict(zip(df['accession'].astype(str), df['${sample_id_field}'].astype(str)))
-
-        exclude_df = pd.read_csv(exclude_file, dtype=str).fillna('')
-        if 'accession' not in exclude_df.columns:
-            raise ValueError(
-                "Exclude list '${exclude_ids}' must be a CSV with an 'accession' "
-                "column (expected header: "
-                "accession,reason_for_removal,source_for_reason)."
-            )
-
-        for _, ex_row in exclude_df.iterrows():
-            accession = str(ex_row['accession']).strip()
-            reason = str(ex_row.get('reason_for_removal', '')).strip()
-            source = str(ex_row.get('source_for_reason', '')).strip()
-            if accession:
-                if accession in df['${sample_id_field}'].values:
-                    seq_id = accession
-                elif accession in accession_to_version:
-                    seq_id = accession_to_version[accession]
-                else:
-                    seq_id = accession
-                ids_to_remove.add(seq_id)
-                record_exclusion(seq_id, accession, reason, source)
 
     # --- Filter invalid dates (not YYYY-MM-DD) ---
     if ${filter_dates ? 'True' : 'False'}:
@@ -148,8 +112,7 @@ process CLEAN_METADATA {
             f.write(seq_id + '\\n')
 
     # --- Write excluded samples provenance CSV ---
-    # Combines exclude-list entries and invalid-date removals, with the reason
-    # for removal (and its source) for each excluded sample.
+    # Write invalid-date removals with the reason and source for each excluded sample.
     excluded_cols = [
         'accessionVersion',
         'accession',
