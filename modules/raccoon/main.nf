@@ -10,6 +10,7 @@ process raccoonSeqQC {
 
     output:
     path "seqQC.fasta", emit: seqQCFasta
+    path "seqQCMetadata.tsv", emit: seqQCMetadata
     path "*html", emit: seqQCHTML
     path "*issues.csv", emit: seqQCissues
     env 'outgroupSeqs', emit: normalizedOutgroups
@@ -24,11 +25,30 @@ process raccoonSeqQC {
     # outgroups is a newline-separated string of IDs, so write it to a file for grep -f
     printf '%s\\n' "$outgroups" > outgroupIDs.txt
     outgroupSeqs=\$(grep -Ff outgroupIDs.txt seqQC.fasta | tr -d ">" | paste -sd, -)
+
+    # Update the metadata so accessionVersion matches the new seqQC.fasta headers (accession|country|date).
+    # Pass 1 (fasta): map the original accession (text before the first '|') to the full new header.
+    # Pass 2 (metadata, tab-delimited): keep the header row; rewrite column 1 and drop rows absent from the fasta.
+    awk -F'\\t' -v OFS='\\t' '
+        FNR == NR {
+            if (\$0 ~ /^>/) {
+                newHeader = substr(\$0, 2)
+                split(newHeader, headerParts, "|")
+                newHeaders[headerParts[1]] = newHeader
+            }
+            next
+        }
+        FNR == 1 { print; next }
+        NF == 0 { next }
+        (\$1 in newHeaders) { \$1 = newHeaders[\$1]; print }
+    ' seqQC.fasta $metadata > seqQCMetadata.tsv
+
     """
 
     stub:
     """
     touch seqQC.fasta
+    touch seqQCMetadata.tsv
     touch seq-qc_report.html
     touch seq_qc_metadata_issues.csv
     """
@@ -135,10 +155,12 @@ process raccoonFinalFilter {
     path maskedFasta
     path phyloFlags
     val outgroupID
+    path metadata
 
     output:
     path "finalMasked.fasta", emit: finalMasked
-
+    path "finalMetadata.tsv", emit: finalMetadata
+    
     script:
     """
     # First, let's start with checking for long branches
@@ -157,6 +179,9 @@ process raccoonFinalFilter {
 
     # Finally, let's remove the outgroup
     seqkit grep -vf <(printf '%s' "$outgroupID" | tr ',' '\n' | sed '/^\$/d') adarMasked.fasta > finalMasked.fasta
+
+    # Now to make sure the metadata matches the final alignment
+    grep -f <(grep ">" finalMasked.fasta | cut -f 1 -d '|' | tr -d '>') $metadata > finalMetadata.tsv
 
     """
 }

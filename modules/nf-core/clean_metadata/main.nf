@@ -182,34 +182,3 @@ process CLEAN_METADATA {
     END_VERSIONS
     """
 }
-
-// process cleanMetadata {
-//     tag "$meta.id"
-//     label 'process_single'
-
-//     conda "${moduleDir}/environment.yml"
-    
-//     input:
-//     tuple val(meta), path(metadata), path(exclude_ids)
-
-//     output:
-//     tuple val(meta), path("*_metadata_raw.tsv")   , emit: metadata_raw
-//     tuple val(meta), path("*_metadata_full.tsv")  , emit: metadata_full
-//     tuple val(meta), path("*_metadata_trimmed.tsv")       , emit: metadata
-//     tuple val(meta), path("*_ids_to_remove.txt")  , emit: ids_to_remove
-//     tuple val(meta), path("*_excluded_samples.csv"), emit: excluded_samples
-//     path "versions.yml"                           , emit: versions
-    
-//     script:
-//         def args              = task.ext.args ?: [:]
-//         def prefix            = task.ext.prefix ?: "${meta.id}"
-//         def sample_id_field   = args.sample_id_field ?: 'accessionVersion'
-//         def date_field        = args.date_field ?: 'sampleCollectionDate'
-//         def filter_dates      = args.filter_invalid_dates ?: false
-//     """
-//     # First, let's filter out the samples which are on the exlude list
-//     cut -f 1 $exclude_ids
-
-
-//     """
-// }

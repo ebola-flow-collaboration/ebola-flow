@@ -125,7 +125,7 @@ process IQTREE {
 
 // Raccoon IQTREE command. Going to be used until I figure out what's happening above
 process raccoonIQTREE{
-    cpus 16
+    cpus 16 // Need to figure out how this is handled
     conda "${moduleDir}/environment.yml"
 
     input:

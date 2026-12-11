@@ -188,7 +188,7 @@ workflow EBOLAFLOW {
 
         // Remove reference duplicate from outgroup FASTA
         ch_seqkit_outgroup_input = PATHOPLEXUS_FETCH_OUTGROUP.out.fasta
-            .combine(CLEAN_OUTGROUP.out.ids_to_remove.map { meta, ids -> ids })
+            .combine(CLEAN_OUTGROUP.out.ids_to_remove.map { _meta, ids -> ids })
             .map { meta, fasta, ids -> tuple(meta, fasta, ids) }
 
         SEQKIT_GREP_OUTGROUP(ch_seqkit_outgroup_input)
@@ -224,25 +224,25 @@ workflow EBOLAFLOW {
     concatFastaAndMetadata(ch_fasta_for_alignment)
     raccoonQC(concatFastaAndMetadata.out.concat, concatFastaAndMetadata.out.outgroups)
     
+    qcedAlignment = raccoonQC.out.qcedAlignment
+        .map{fasta -> tuple([id: "ADAR-Filtered"], fasta)}
     //
     // MODULE: Align sequences using Nextclade
     //
-/*
+
     NEXTCLADE_RUN(
-        raccoonQC.out.qcedAlignment,
+        qcedAlignment,
         NEXTCLADE_DATASETGET.out.dataset
     )
-
+/*
     //
     // MODULE: Optionally build a genetic distance tree with IQ-TREE
     //
     if (build_tree || build_with_ref) {
         if (build_with_ref && has_outgroup) {
             // Root at MRCA of reference + outgroup sequences (comma-separated for IQ-TREE -o)
-            ch_outgroup_ids_for_iqtree = SEQKIT_GREP_OUTGROUP.out.fasta
-                .map { meta, fasta ->
-                    fasta.readLines().findAll { it.startsWith('>') }.collect { it.replaceFirst('^>', '').split('\\s+')[0] }
-                }
+            ch_outgroup_ids_for_iqtree = racconQC.out.outgroups
+
             ch_outgroup = ch_ref_id
                 .combine(ch_outgroup_ids_for_iqtree)
                 .map { items -> [items].flatten().findAll { it != null && it != '' }.join(',') }
@@ -251,10 +251,7 @@ workflow EBOLAFLOW {
             ch_outgroup = ch_ref_id
         } else if (has_outgroup) {
             // Root at first outgroup sequence when using outgroup without reference
-            ch_outgroup = SEQKIT_GREP_OUTGROUP.out.fasta
-                .map { meta, fasta ->
-                    fasta.readLines().find { it.startsWith('>') }?.replaceFirst('^>', '')?.split('\\s+')[0] ?: ''
-                }
+            ch_outgroup = raccoonQC.out.outgroups
         } else {
             ch_outgroup = channel.of('')
         }

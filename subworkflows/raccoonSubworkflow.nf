@@ -4,7 +4,6 @@
 
 include { mafftAlign } from '../modules/mafft/main'
 include { raccoonSeqQC; raccoonAlignQC; raccoonMasking; raccoonTreeQC; outgroupRemoval; raccoonFinalFilter } from '../modules/raccoon/main'
-//include { raccoonFinalFilter } from '../modules/seqkit/main'
 include { raccoonIQTREE } from '../modules/nf-core/iqtree/main'
 
 workflow raccoonQC {
@@ -36,9 +35,10 @@ workflow raccoonQC {
         raccoonTreeQC(raccoonMasking.out.maskSites, outgroupRemoval.out.noOutgroupPhylo, normalizedOutgroups)
 
         // Now to do the final site masking!
-        raccoonFinalFilter(maskedAlignment, raccoonTreeQC.out.phyloFlags, normalizedOutgroups)
+        raccoonFinalFilter(maskedAlignment, raccoonTreeQC.out.phyloFlags, normalizedOutgroups, raccoonSeqQC.out.seqQCMetadata)
 
     emit:
         qcedAlignment = raccoonFinalFilter.out.finalMasked
+        metadata = raccoonFinalFilter.out.finalMetadata
         outgroups = normalizedOutgroups
 }

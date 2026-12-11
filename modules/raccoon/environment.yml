@@ -4,6 +4,7 @@ channels:
   - conda-forge
 dependencies:
   - jclusterfunk
+  - seqkit
   - pip
   - pip:
     - git+https://github.com/artic-network/raccoon
