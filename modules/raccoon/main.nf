@@ -183,5 +183,9 @@ process raccoonFinalFilter {
     # Now to make sure the metadata matches the final alignment
     cat <(head -n 1 $metadata) <(grep -f <(grep ">" finalMasked.fasta | cut -f 1 -d '|' | tr -d '>') $metadata) > finalMetadata.tsv
 
+    # Now, we need to clean these headers so that they don't interfere with downstream tools
+    sed -i 's/|.*//' finalMasked.fasta
+    sed -i 's/|.*\t/\t/' finalMetadata.tsv
+
     """
 }
