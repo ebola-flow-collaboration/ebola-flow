@@ -169,7 +169,7 @@ process raccoonFinalFilter {
     """
     # First, let's start with checking for long branches
     if grep -q "long_branch" $phyloFlags; then
-        seqkit grep -vnp \$(grep "long_branch" $phyloFlags | cut -f 3 -d ,) $maskedFasta > longBranchMasked.fasta
+        seqkit grep -vnf <(grep "long_branch" $phyloFlags | cut -f 3 -d , | tr ";" "\n" | sed "/^\$/d") $maskedFasta > longBranchMasked.fasta
     else # no long branches
         cp -L $maskedFasta longBranchMasked.fasta # -L since it might be a symlink
     fi
