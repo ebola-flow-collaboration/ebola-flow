@@ -160,7 +160,11 @@ process raccoonFinalFilter {
     output:
     path "finalMasked.fasta", emit: finalMasked
     path "finalMetadata.tsv", emit: finalMetadata
-    
+    path "outgroupMetadata.tsv", emit: outgroupMetadata
+    env 'outgroupSeqs', emit: finalOutgroups
+
+
+
     script:
     """
     # First, let's start with checking for long branches
@@ -172,20 +176,18 @@ process raccoonFinalFilter {
 
     # Next, let's filter out the ADAR sites. We're going to be conservative here and filter them across the alignment 
     if grep -q "adar" $phyloFlags ; then
-        seqkit mutate -p \$(grep ",adar," $phyloFlags | cut -f 1 -d , | sort -un | awk '{print \$1 ":N"}' | sort -u -t: -k1,1n | paste -sd, -) longBranchMasked.fasta > adarMasked.fasta
+        seqkit mutate -p \$(grep ",adar," $phyloFlags | cut -f 1 -d , | sort -un | awk '{print \$1 ":N"}' | sort -u -t: -k1,1n | paste -sd, -) longBranchMasked.fasta > finalMasked.fasta
     else # no ADAR sites
-        cp longBranchMasked.fasta adarMasked.fasta
+        cp longBranchMasked.fasta finalMasked.fasta
     fi
 
-    # Finally, let's remove the outgroup
-    seqkit grep -vf <(printf '%s' "$outgroupID" | tr ',' '\n' | sed '/^\$/d') adarMasked.fasta > finalMasked.fasta
-
     # Now to make sure the metadata matches the final alignment
-    cat <(head -n 1 $metadata) <(grep -f <(grep ">" finalMasked.fasta | cut -f 1 -d '|' | tr -d '>') $metadata) > finalMetadata.tsv
-
-    # Now, we need to clean these headers so that they don't interfere with downstream tools
+    cat <(head -n 1 $metadata) <(grep -f <(grep ">" finalMasked.fasta | cut -f 1 -d '|' | tr -d '>') $metadata) | awk 'BEGIN {FS = "\t"; OFS = "\t"}; {split(\$1, a, "|"); \$1 = a[1]; print \$0}' > finalMetadata.tsv
     sed -i 's/|.*//' finalMasked.fasta
-    sed -i 's/|.*\t/\t/' finalMetadata.tsv
+   
+    outgroupSeqs=\$(printf '%s' "$outgroupID" | awk 'BEGIN { FS = ","; OFS = "," } { for (i = 1; i <= NF; i++) { split(\$i, a, "[|]"); printf "%s%s", a[1], (i < NF ? OFS : "") } }' | tr "," "\n" | sed "/^\$/d") 
+    grep -f <(printf '%s' "\$outgroupSeqs") finalMetadata.tsv > outgroupMetadata.tsv
+
 
     """
 }

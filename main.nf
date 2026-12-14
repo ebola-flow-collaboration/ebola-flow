@@ -229,13 +229,27 @@ workflow EBOLAFLOW {
         qcedAlignment,
         NEXTCLADE_DATASETGET.out.dataset
     )
-    ch_metadata = raccoonQC.out.metadata.first()
+    ch_metadata = raccoonQC.out.metadataSamples.first()
 
     //
     // MODULE: Optionally build a genetic distance tree with IQ-TREE
     //
     if (build_tree || build_with_ref) {
-        ch_outgroup = build_with_ref ? ch_ref_id : channel.of('')
+        if (build_with_ref && has_outgroup) {
+            ch_outgroup_ids_for_iqtree = raccoonQC.out.outgroups
+                .map { ids -> [ids].flatten().collectMany { it.toString().split(/[\s,]+/) as List }.findAll { it }.join(',') }
+
+            ch_outgroup = ch_ref_id
+                .combine(ch_outgroup_ids_for_iqtree)
+                .map { items -> [items].flatten().findAll { it != null && it != '' }.join(',') }
+        } else if (build_with_ref) {
+            ch_outgroup = ch_ref_id
+        } else if (has_outgroup) {
+            ch_outgroup = raccoonQC.out.outgroups
+                .map { ids -> [ids].flatten().collectMany { it.toString().split(/[\s,]+/) as List }.findAll { it }.join(',') }
+        } else {
+            ch_outgroup = channel.of('')
+        }
 
         ch_iqtree_input = NEXTCLADE_RUN.out.fasta_aligned
             .map { meta, fasta -> tuple(meta, fasta, []) }
@@ -259,19 +273,30 @@ workflow EBOLAFLOW {
 
         if (build_with_ref) {
             // Generate TempEst metadata with reference included (for iqtree output)
-            ch_tempest_meta_input = raccoonQC.out.metadata
+            ch_tempest_meta_input = raccoonQC.out.metadataSamples
                 .map { metadata -> tuple([id: 'ADAR-Filtered'], metadata) }
+
+            if (has_outgroup) {
+                ch_outgroup_dates = CLEAN_OUTGROUP.out.dates.map { meta, tsv -> tsv }
+            } else {
+                ch_outgroup_dates = channel.of(file('NO_FILE'))
+            }
 
             TEMPEST_METADATA(
                 ch_tempest_meta_input,
                 ch_ref_id,
                 channel.of(params.reference_date ?: ''),
                 channel.of(true),
-                channel.of(file('NO_FILE'))
+                ch_outgroup_dates
             )
 
-            // Root and prune at the reference included by Nextclade
-            ch_reroot_ids = ch_ref_id.map { id -> [id] }
+            if (has_outgroup) {
+                ch_reroot_ids = ch_ref_id
+                    .combine(raccoonQC.out.outgroups)
+                    .map { items -> [items].flatten().collectMany { it.toString().split(/[\s,]+/) as List }.findAll { it } }
+            } else {
+                ch_reroot_ids = ch_ref_id.map { id -> [id] }
+            }
 
             //
             // MODULE: ITERATIVE_TREETIME — iterative clock filtering, stats, plots, and tree outputs
@@ -393,10 +418,12 @@ workflow EBOLAFLOW {
                 channel.of(file('NO_FILE'))
             )
         } else {
-            // build_initial_tree without reference — no outgroup remains in the alignment
-            ch_reroot_ids_no_ref = channel.of([])
+            // build_initial_tree without reference — reroot using outgroups when available
+            ch_reroot_ids_no_ref = has_outgroup
+                ? raccoonQC.out.outgroups.map { items -> [items].flatten().collectMany { it.toString().split(/[\s,]+/) as List }.findAll { it } }
+                : channel.of([])
 
-            // ITERATIVE_TREETIME (no reference or outgroup rerooting)
+            // ITERATIVE_TREETIME (no reference — use outgroups for rerooting when available)
             ch_treetime_input_noref = IQTREE.out.phylogeny
                 .combine(NEXTCLADE_RUN.out.fasta_aligned.map { meta, fasta -> fasta })
                 .combine(ch_metadata)

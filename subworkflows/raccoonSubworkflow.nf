@@ -39,6 +39,7 @@ workflow raccoonQC {
 
     emit:
         qcedAlignment = raccoonFinalFilter.out.finalMasked
-        metadata = raccoonFinalFilter.out.finalMetadata
-        outgroups = normalizedOutgroups
+        metadataSamples = raccoonFinalFilter.out.finalMetadata
+        metadataOutgroups = raccoonFinalFilter.out.outgroupMetadata
+        outgroups = raccoonFinalFilter.out.finalOutgroups
 }
