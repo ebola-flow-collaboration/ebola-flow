@@ -12,7 +12,7 @@ process PATHOPLEXUS_FETCH {
 
     output:
     tuple val(meta), path("*.fasta")            , emit: fasta
-    tuple val(meta), path("metadata.json")      , emit: metadata
+    tuple val(meta), path("*_metadata.json")    , emit: metadata
     tuple val(meta), path("fetch_timestamp.txt"), emit: timestamp
     path "versions.yml"                         , emit: versions
 
@@ -43,7 +43,7 @@ process PATHOPLEXUS_FETCH {
     # Download metadata as TSV
     curl -f -sS \\
         "https://lapis.pathoplexus.org/${organism}/sample/details?${date_from_param}${date_to_param}${submitted_date_param}${length_from_param}versionStatus=LATEST_VERSION" \\
-        -o metadata.json
+        -o ${prefix}_metadata.json
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
@@ -56,7 +56,7 @@ process PATHOPLEXUS_FETCH {
     """
     date +%s > fetch_timestamp.txt
     touch ${prefix}.fasta
-    echo '{"data":[]}' > metadata.json
+    echo '{"data":[]}' > ${prefix}_metadata.json
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
         curl: \$(curl --version | head -n1 | awk '{print \$2}')

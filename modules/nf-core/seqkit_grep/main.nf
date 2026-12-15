@@ -8,7 +8,7 @@ process SEQKIT_GREP {
         'biocontainers/seqkit:2.9.0--h9ee0642_0' }"
 
     input:
-    tuple val(meta), path(fasta), path(id_list)
+    tuple val(meta), path(fastas), path(id_list)
 
     output:
     tuple val(meta), path("*_filtered.fasta"), emit: fasta
@@ -21,13 +21,15 @@ process SEQKIT_GREP {
     def args   = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
+    # Remove unwanted IDs from one or more FASTAs, then drop duplicate records
+    # (a sequence fetched as both main and outgroup is kept once)
     seqkit \\
         grep \\
         --invert-match \\
         --pattern-file ${id_list} \\
         ${args} \\
-        ${fasta} \\
-        -o ${prefix}_filtered.fasta
+        ${fastas} \\
+    | seqkit rmdup -o ${prefix}_filtered.fasta
     """
 
     stub:

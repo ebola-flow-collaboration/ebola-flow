@@ -138,7 +138,7 @@ process raccoonTreeQC {
     raccoon tree-qc -t $phylo --alignment $maskedFasta \
         --mask-file $maskSites \
         --run-adar --asr-state $ASR -d ./ \
-        --outgroup-ids $outgroupID
+        --outgroup-ids "$outgroupID"
     """
 
     stub:

@@ -13,15 +13,8 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-include { PATHOPLEXUS_FETCH    } from './modules/nf-core/pathoplexus_fetch/main'
-include { PATHOPLEXUS_FETCH as PATHOPLEXUS_FETCH_OUTGROUP } from './modules/nf-core/pathoplexus_fetch/main'
+// Processes
 include { CHECK_NEW_SUBMISSIONS } from './modules/nf-core/check_new_submissions/main'
-include { CLEAN_METADATA       } from './modules/nf-core/clean_metadata/main'
-include { CLEAN_OUTGROUP       } from './modules/nf-core/clean_outgroup/main'
-include { SEQKIT_GREP          } from './modules/nf-core/seqkit_grep/main'
-include { SEQKIT_GREP as SEQKIT_GREP_OUTGROUP } from './modules/nf-core/seqkit_grep/main'
-include { TRIM_SEQUENCES       } from './modules/nf-core/trim_sequences/main'
-include { TRIM_SEQUENCES as TRIM_SEQUENCES_OUTGROUP } from './modules/nf-core/trim_sequences/main'
 include { NEXTCLADE_DATASETGET } from './modules/nf-core/nextclade/datasetget/main'
 include { NEXTCLADE_RUN        } from './modules/nf-core/nextclade/run/main'
 include { IQTREE               } from './modules/nf-core/iqtree/main'
@@ -41,11 +34,13 @@ include { METADATA_REPORT } from './modules/nf-core/metadata_report/main'
 include { BEAST_RUN_STATS_REPORT } from './modules/nf-core/beast_run_stats_report/main'
 include { TEMPEST_METADATA                   } from './modules/nf-core/tempest_metadata/main'
 include { TEMPEST_METADATA as TEMPEST_METADATA_NO_REF } from './modules/nf-core/tempest_metadata/main'
+
+// Subworkflows
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_nfcore_ebola-flow_pipeline'
-include { concatFastaAndMetadata } from './modules/Basic/main'
-include { raccoonQC } from './subworkflows/raccoonSubworkflow'
 
+include { raccoonQC } from './subworkflows/raccoonSubworkflow'
+include { PATHOPLEXUS_FETCH_AND_CLEAN } from './subworkflows/pathoplexusFetching'
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     NAMED WORKFLOWS FOR PIPELINE
@@ -76,66 +71,6 @@ workflow EBOLAFLOW {
     }
 
     //
-    // MODULE: Fetch sequences and metadata from Pathoplexus (if --fasta not provided)
-    //
-    if (params.fasta) {
-        ch_fasta    = channel.fromPath(params.fasta, checkIfExists: true)
-            .map { fasta -> tuple([id: fasta.baseName], fasta) }
-        ch_metadata = channel.fromPath(params.metadata, checkIfExists: true).first()
-        // No Pathoplexus fetch when a FASTA is supplied directly.
-        ch_raw_metadata          = channel.fromPath(params.metadata, checkIfExists: true).first()
-        ch_cleaned_metadata      = channel.fromPath(params.metadata, checkIfExists: true).first()
-        ch_pathoplexus_timestamp = channel.of(file('NO_FILE'))
-    } else {
-        ch_pathoplexus_meta = channel.of(
-            [id: params.pathoplexus_organism, organism: params.pathoplexus_organism, date_from: params.pathoplexus_date_from ?: '', date_to: params.pathoplexus_date_to ?: '']
-        )
-
-        // If check_new_submissions is enabled, gate PATHOPLEXUS_FETCH on the check result
-        if (params.check_new_submissions) {
-            ch_pathoplexus_meta = ch_proceed
-                .map { meta ->
-                    [id: params.pathoplexus_organism, organism: params.pathoplexus_organism, date_from: params.pathoplexus_date_from ?: '', date_to: params.pathoplexus_date_to ?: '']
-                }
-        }
-
-        PATHOPLEXUS_FETCH(ch_pathoplexus_meta)
-
-        // Capture the Pathoplexus fetch date/time for the data and run stats report
-        ch_pathoplexus_timestamp = PATHOPLEXUS_FETCH.out.timestamp.map { meta, ts -> ts }
-
-        //
-        // MODULE: Clean metadata (JSON→TSV, filter invalid dates)
-        //
-        ch_clean_meta_input = PATHOPLEXUS_FETCH.out.metadata
-            .map { meta, json_file -> tuple(meta, json_file) }
-
-        CLEAN_METADATA(ch_clean_meta_input)
-        ch_metadata = CLEAN_METADATA.out.metadata.map { meta, tsv -> tsv }.first()
-        // Raw Pathoplexus pull (unfiltered) and post-clean_metadata data
-        ch_raw_metadata     = CLEAN_METADATA.out.metadata_raw.map { meta, tsv -> tsv }.first()
-        ch_cleaned_metadata = CLEAN_METADATA.out.metadata_full.map { meta, tsv -> tsv }.first()
-
-        //
-        // MODULE: Remove sequences listed in ids_to_remove using seqkit
-        //
-        ch_seqkit_input = PATHOPLEXUS_FETCH.out.fasta
-            .combine(CLEAN_METADATA.out.ids_to_remove.map { meta, ids -> ids })
-            .map { meta, fasta, ids -> tuple(meta, fasta, ids) }
-
-        SEQKIT_GREP(ch_seqkit_input)
-        ch_fasta = SEQKIT_GREP.out.fasta
-
-        //
-        // MODULE: Optionally trim sequences to a maximum length
-        //
-        if (params.trim_max_length) {
-            TRIM_SEQUENCES(ch_fasta)
-            ch_fasta = TRIM_SEQUENCES.out.fasta
-        }
-    }
-
-    //
     // MODULE: Download nextstrain/ebola/bdbv dataset
     // When check_new_submissions is enabled, gate on ch_proceed so this waits
     //
@@ -161,64 +96,72 @@ workflow EBOLAFLOW {
         }
         .first()
 
-    //
-    // MODULE: Optionally fetch outgroup sequences, clean them, and merge with main FASTA before alignment
-    //
-    def has_outgroup = (params.outgroup_date_from && params.outgroup_date_from != 'null') ||
-                       (params.outgroup_date_to && params.outgroup_date_to != 'null')
     def build_tree = params.build_initial_tree && params.build_initial_tree.toString() != 'false'
     def build_with_ref = params.build_initial_tree_with_reference && params.build_initial_tree_with_reference.toString() != 'false'
+    // Outgroups are only fetched from Pathoplexus (not when a FASTA is supplied directly)
+    def has_outgroup = !params.fasta &&
+                       (build_tree || build_with_ref) &&
+                       ((params.outgroup_date_from && params.outgroup_date_from != 'null') ||
+                        (params.outgroup_date_to && params.outgroup_date_to != 'null'))
 
-    if ((build_tree || build_with_ref) && has_outgroup) {
-        ch_outgroup_meta = channel.of(
-            [id: "${params.pathoplexus_organism}_outgroup", organism: params.pathoplexus_organism]
+    //
+    // SUBWORKFLOW: Fetch main (+ outgroup) sequences and metadata from Pathoplexus, merge, and clean
+    // (skipped if --fasta is provided)
+    //
+    if (params.fasta) {
+        ch_fasta    = channel.fromPath(params.fasta, checkIfExists: true)
+            .map { fasta -> tuple([id: fasta.baseName], fasta) }
+        ch_metadata = channel.fromPath(params.metadata, checkIfExists: true).first()
+        // No Pathoplexus fetch when a FASTA is supplied directly.
+        ch_raw_metadata          = channel.fromPath(params.metadata, checkIfExists: true).first()
+        ch_cleaned_metadata      = channel.fromPath(params.metadata, checkIfExists: true).first()
+        ch_pathoplexus_timestamp = channel.of(file('NO_FILE'))
+        ch_outgroup_ids          = channel.of('')
+        ch_outgroup_dates        = channel.of(file('NO_FILE'))
+    } else {
+        ch_pathoplexus_meta = channel.of(
+            [id: params.pathoplexus_organism, organism: params.pathoplexus_organism, date_from: params.pathoplexus_date_from ?: '', date_to: params.pathoplexus_date_to ?: '']
         )
-        PATHOPLEXUS_FETCH_OUTGROUP(ch_outgroup_meta)
 
-        // Clean outgroup: identify reference duplicates and round dates
-        CLEAN_OUTGROUP(
-            PATHOPLEXUS_FETCH_OUTGROUP.out.metadata,
-            ch_ref_id
-        )
-
-        // Remove reference duplicate from outgroup FASTA
-        ch_seqkit_outgroup_input = PATHOPLEXUS_FETCH_OUTGROUP.out.fasta
-            .combine(CLEAN_OUTGROUP.out.ids_to_remove.map { _meta, ids -> ids })
-            .map { meta, fasta, ids -> tuple(meta, fasta, ids) }
-
-        SEQKIT_GREP_OUTGROUP(ch_seqkit_outgroup_input)
-
-        // Optionally trim outgroup sequences to max length
-        if (params.trim_max_length) {
-            TRIM_SEQUENCES_OUTGROUP(SEQKIT_GREP_OUTGROUP.out.fasta)
-            ch_outgroup_fasta_clean = TRIM_SEQUENCES_OUTGROUP.out.fasta
-        } else {
-            ch_outgroup_fasta_clean = SEQKIT_GREP_OUTGROUP.out.fasta
+        // If check_new_submissions is enabled, gate the fetch on the check result
+        if (params.check_new_submissions) {
+            ch_pathoplexus_meta = ch_proceed
+                .map { meta ->
+                    [id: params.pathoplexus_organism, organism: params.pathoplexus_organism, date_from: params.pathoplexus_date_from ?: '', date_to: params.pathoplexus_date_to ?: '']
+                }
         }
 
-        // Merge main FASTA + cleaned outgroup FASTA before alignment
+        PATHOPLEXUS_FETCH_AND_CLEAN(
+            ch_pathoplexus_meta,
+            ch_ref_id,
+            has_outgroup,
+            params.trim_max_length
+        )
 
-        ch_fasta_for_alignment = ch_fasta
-            .combine(ch_outgroup_fasta_clean)
-            .combine(ch_metadata)
-            .combine(CLEAN_OUTGROUP.out.dates.map { meta, tsv -> tsv })
-            .map { meta, main_fasta, outgroup_meta, outgroup_fasta, main_metadata, outgroup_metadata ->
-                tuple([main_metadata, outgroup_metadata], [main_fasta, outgroup_fasta])
-            }
-    } else {
-        ch_fasta_for_alignment = ch_fasta
-            .combine(ch_metadata)
-            .map { meta, fasta, metadata ->
-                tuple([metadata], [fasta])
-            }
+        ch_fasta                 = PATHOPLEXUS_FETCH_AND_CLEAN.out.fasta
+        ch_metadata              = PATHOPLEXUS_FETCH_AND_CLEAN.out.metadata
+        // Raw Pathoplexus pull (unfiltered) and post-clean_metadata data
+        ch_raw_metadata          = PATHOPLEXUS_FETCH_AND_CLEAN.out.metadata_raw
+        ch_cleaned_metadata      = PATHOPLEXUS_FETCH_AND_CLEAN.out.metadata_full
+        // Pathoplexus fetch date/time for the data and run stats report
+        ch_pathoplexus_timestamp = PATHOPLEXUS_FETCH_AND_CLEAN.out.timestamp
+        ch_excluded_samples      = PATHOPLEXUS_FETCH_AND_CLEAN.out.excluded_samples
+        ch_outgroup_ids          = PATHOPLEXUS_FETCH_AND_CLEAN.out.outgroup_ids
+        ch_outgroup_dates        = has_outgroup
+            ? PATHOPLEXUS_FETCH_AND_CLEAN.out.outgroup_dates
+            : channel.of(file('NO_FILE'))
     }
 
     //
     // MODULE: Running the Raccoon subworkflow
+    // Outgroups are already merged into the FASTA and metadata
     //
-    concatFastaAndMetadata(ch_fasta_for_alignment)
-    raccoonQC(concatFastaAndMetadata.out.concat, concatFastaAndMetadata.out.outgroups)
-    
+    ch_raccoon_input = ch_fasta
+        .combine(ch_metadata)
+        .map { _meta, fasta, metadata -> tuple(metadata, fasta) }
+
+    raccoonQC(ch_raccoon_input, ch_outgroup_ids)
+
     qcedAlignment = raccoonQC.out.qcedAlignment
         .map{fasta -> tuple([id: "ADAR-Filtered"], fasta)}
     //
@@ -275,12 +218,6 @@ workflow EBOLAFLOW {
             // Generate TempEst metadata with reference included (for iqtree output)
             ch_tempest_meta_input = raccoonQC.out.metadataSamples
                 .map { metadata -> tuple([id: 'ADAR-Filtered'], metadata) }
-
-            if (has_outgroup) {
-                ch_outgroup_dates = CLEAN_OUTGROUP.out.dates.map { meta, tsv -> tsv }
-            } else {
-                ch_outgroup_dates = channel.of(file('NO_FILE'))
-            }
 
             TEMPEST_METADATA(
                 ch_tempest_meta_input,
@@ -342,7 +279,7 @@ workflow EBOLAFLOW {
             // (clock outliers) into one CSV documenting what was removed and why.
             //
             if (!params.fasta) {
-                ch_removed_input = CLEAN_METADATA.out.excluded_samples
+                ch_removed_input = ch_excluded_samples
                     .join(ITERATIVE_TREETIME.out.outliers)
                     .map { meta, excluded, outliers ->
                         tuple(meta, excluded, outliers)
@@ -456,7 +393,7 @@ workflow EBOLAFLOW {
             // MODULE: COMBINE_REMOVED_SEQUENCES — consolidate all removed sequences
             //
             if (!params.fasta) {
-                ch_removed_input_noref = CLEAN_METADATA.out.excluded_samples
+                ch_removed_input_noref = ch_excluded_samples
                     .join(ITERATIVE_TREETIME.out.outliers)
                     .map { meta, excluded, outliers ->
                         tuple(meta, excluded, outliers)

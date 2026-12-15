@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1200" viewBox="0 0 768 1200">
+  <title>PATHOPLEXUS_FETCH_AND_CLEAN</title>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#222222"/>
+    </marker>
+    <style>
+      text { font-family: Arial, "DejaVu Sans", sans-serif; fill: #111111; }
+      .frame { fill: #ffffff; stroke: #777777; stroke-width: 1.8; }
+      .input, .output { fill: #f7f7f7; stroke: #4a4a4a; stroke-width: 1.8; }
+      .process { fill: #eaf3f8; stroke: #4a4a4a; stroke-width: 1.8; }
+      .connector { fill: none; stroke: #222222; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .container-label { font-size: 20px; }
+      .node-label { font-size: 16px; }
+      .process-label { font-size: 16px; }
+      .edge-label { font-size: 15px; }
+      .metadata-label { font-size: 13px; }
+    </style>
+  </defs>
+
+  <rect x="37" y="37" width="694" height="1125" rx="22" class="frame"/>
+  <text x="384" y="60" text-anchor="middle" class="container-label">PATHOPLEXUS_FETCH_AND_CLEAN</text>
+
+  <rect x="65" y="90" width="638" height="154" rx="40" class="frame"/>
+  <text x="384" y="124" text-anchor="middle" class="container-label">Take</text>
+
+  <rect x="60" y="1023" width="652" height="114" rx="32" class="frame"/>
+  <text x="386" y="1120" text-anchor="middle" class="container-label">Emit</text>
+
+  <g class="connector">
+    <path d="M150 208 V267 Q150 279 162 279 H347 Q359 279 359 291 V305" marker-end="url(#arrow)"/>
+    <path d="M310 208 V251 Q310 263 322 263 H383 Q395 263 395 275 V305" marker-end="url(#arrow)"/>
+    <path d="M448 208 V263 Q448 275 460 275 H573 Q585 275 585 287 V412 Q585 424 573 424 H460 Q448 424 448 436 V450" marker-end="url(#arrow)"/>
+    <path d="M395 365 V448" marker-end="url(#arrow)"/>
+    <path d="M533 335 H548 V608 Q548 620 536 620 H490" marker-end="url(#arrow)"/>
+    <path d="M395 508 V590" marker-end="url(#arrow)"/>
+    <path d="M613 208 V735 Q613 747 601 747 H462" marker-end="url(#arrow)"/>
+    <path d="M300 620 H272 Q260 620 260 632 V812 Q260 824 272 824 H353 Q365 824 365 836 V851" marker-end="url(#arrow)"/>
+    <path d="M395 794 V850" marker-end="url(#arrow)"/>
+    <path d="M513 880 H677 Q689 880 689 892 V1008 Q689 1020 677 1020 H662 Q650 1020 650 1034" marker-end="url(#arrow)"/>
+    <path d="M460 641 H548 Q560 641 560 653 V974 Q560 986 572 986 H612 Q624 986 624 998 V1034" marker-end="url(#arrow)"/>
+    <path d="M273 478 H225 Q213 478 213 490 V996 Q213 1008 225 1008 H383 Q395 1008 395 1020 V1034" marker-end="url(#arrow)"/>
+    <path d="M257 335 H177 Q165 335 165 347 V1034" marker-end="url(#arrow)"/>
+  </g>
+
+  <rect x="75" y="147" width="151" height="61" rx="23" class="input"/>
+  <text x="150.5" y="183" text-anchor="middle" class="node-label">fetchOutgroup</text>
+  <rect x="257" y="147" width="106" height="61" rx="23" class="input"/>
+  <text x="310" y="183" text-anchor="middle" class="node-label">ch_meta</text>
+  <rect x="394" y="147" width="108" height="61" rx="23" class="input"/>
+  <text x="448" y="183" text-anchor="middle" class="node-label">ch_ref_id</text>
+  <rect x="533" y="147" width="160" height="61" rx="23" class="input"/>
+  <text x="613" y="183" text-anchor="middle" class="node-label">trimMaxLength</text>
+
+  <ellipse cx="395" cy="335" rx="138" ry="30" class="process"/>
+  <text x="395" y="341" text-anchor="middle" class="process-label">PATHOPLEXUS_FETCH</text>
+  <ellipse cx="395" cy="478" rx="122" ry="30" class="process"/>
+  <text x="395" y="484" text-anchor="middle" class="process-label">CLEAN_METADATA</text>
+  <ellipse cx="395" cy="620" rx="95" ry="30" class="process"/>
+  <text x="395" y="626" text-anchor="middle" class="process-label">SEQKIT_GREP</text>
+
+  <polygon points="395,700 462,747 395,794 328,747" fill="#fff8e6" stroke="#4a4a4a" stroke-width="1.8"/>
+  <text x="395" y="742" text-anchor="middle" class="node-label">Sequence</text>
+  <text x="395" y="761" text-anchor="middle" class="node-label">Trimming</text>
+  <text x="429" y="827" text-anchor="start" class="edge-label">True</text>
+  <text x="579" y="978" text-anchor="start" class="edge-label">False</text>
+
+  <ellipse cx="395" cy="880" rx="120" ry="30" class="process"/>
+  <text x="395" y="886" text-anchor="middle" class="process-label">TRIM_SEQUENCES</text>
+
+  <rect x="103" y="1034" width="125" height="60" rx="22" class="output"/>
+  <text x="165.5" y="1071" text-anchor="middle" class="node-label">timestamp</text>
+  <rect x="235" y="1034" width="320" height="60" rx="25" class="output"/>
+  <text x="395" y="1052" text-anchor="middle" class="metadata-label">metadata outputs</text>
+  <text x="395" y="1070" text-anchor="middle" class="metadata-label">metadata, metadata_raw, metadata_full</text>
+  <text x="395" y="1088" text-anchor="middle" class="metadata-label">excluded_samples, outgroup_dates, outgroup_ids</text>
+  <rect x="579" y="1034" width="90" height="60" rx="22" class="output"/>
+  <text x="624" y="1071" text-anchor="middle" class="node-label">fasta</text>
+</svg>
