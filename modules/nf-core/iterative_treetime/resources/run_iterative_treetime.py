@@ -13,6 +13,7 @@ Outputs:
     - final.alignment.fasta       : Final filtered alignment
     - final.metadata.tsv          : Final filtered metadata
     - all_outliers.tsv            : Combined outlier table across iterations
+    - timetree.iteration_*.png    : Per-iteration temporal trees with removals marked
     - root_to_tip.png             : Root-to-tip regression plot
     - timetree.png                : Temporal tree plot
     - future_tips_warning.txt     : Warning about tips placed in future (if applicable)
@@ -185,6 +186,15 @@ def main():
     if args.clock_model == 'relaxed' and clock_std is None:
         clock_std = 0.2
 
+    prefix = args.prefix
+    _fname = lambda name: fname(args.outdir, prefix, name)
+
+    def save_iteration_plot(iteration, plot_tree, iter_outliers_df):
+        fig, ax = plot_temporal_tree(plot_tree, iter_outliers_df)
+        plot_name = f'timetree.iteration_{iteration:03d}.png'
+        fig.savefig(_fname(plot_name), dpi=150, bbox_inches='tight')
+        plt.close(fig)
+
     # ---- Run iterative timescale (from tree_time_scale.py) ----
     time_tree, all_outliers_df, final_fasta, final_metadata = iterative_timescale(
         ftree=args.tree,
@@ -203,10 +213,9 @@ def main():
         rng_seed=args.seed,
         negative_tolerance=args.negative_tolerance,
         max_iterations=args.max_iterations,
+        iteration_plot_callback=save_iteration_plot,
     )
 
-    prefix = args.prefix
-    _fname = lambda name: fname(args.outdir, prefix, name)
 
     # ---- Write outputs ----
 

@@ -102,6 +102,7 @@ def timescale(ftree, falignment, fdates, reroot='least-squares', clock_rate=None
               collection_date_field='date',
               rng_seed=None,
               negative_tolerance=0.001,
+              return_plot_tree=False,
               **kwargs):
     """
     Timescale a phylogenetic tree using tree time.
@@ -211,6 +212,10 @@ def timescale(ftree, falignment, fdates, reroot='least-squares', clock_rate=None
 
     time_tree.run(**run_kwargs)
 
+    # Preserve the fitted tree before clock-filter pruning.  This is kept
+    # separately for per-iteration plots and never replaces the pruned result.
+    plot_tree = copy.deepcopy(time_tree) if return_plot_tree else None
+
     # Prune outlier tips marked by clock_filter
     bad_tips = [n.name for n in time_tree.tree.get_terminals() if n.bad_branch]
     if bad_tips:
@@ -230,6 +235,16 @@ def timescale(ftree, falignment, fdates, reroot='least-squares', clock_rate=None
             if node.branch_length < 0 and abs(node.branch_length) < negative_tolerance:
                 node.branch_length = 0.0
 
+    if plot_tree is not None:
+        plot_tree.convert_dates()
+        plot_tree.branch_length_to_years()
+        for node in plot_tree.tree.find_clades():
+            if hasattr(node, "branch_length") and node.branch_length is not None:
+                if node.branch_length < 0 and abs(node.branch_length) < negative_tolerance:
+                    node.branch_length = 0.0
+
+    if return_plot_tree:
+        return time_tree, bad_tips, plot_tree
     return time_tree, bad_tips
 
 
@@ -245,6 +260,7 @@ def iterative_timescale(ftree, falignment, fdates,
                         negative_tolerance=0.001,
                         max_iterations=50,
                         cache_dir=None,
+                        iteration_plot_callback=None,
                         **kwargs):
     r"""
     Iteratively run TreeTime clock filtering until no outliers remain.
@@ -299,6 +315,11 @@ def iterative_timescale(ftree, falignment, fdates,
         trees, filtered FASTAs and metadata) created during iterations. If
         None, intermediate files are written alongside the original input
         files. The directory is created if it does not exist.
+    iteration_plot_callback : callable, optional
+        Called for every fitted pass as
+        callback(iteration, plot_tree, outliers_df).  The plot tree contains
+        tips that are scheduled for removal by that pass.  A converged pass
+        receives an empty outlier DataFrame.
     **kwargs
         Additional keyword arguments passed to TreeTime.run().
 
@@ -379,7 +400,7 @@ def iterative_timescale(ftree, falignment, fdates,
         # If clock filter rerooting fails (e.g. least-squares cannot find a
         # positive-rate root), fall back to running without clock filtering.
         try:
-            time_tree, bad_tips = timescale(
+            timescale_result = timescale(
                 ftree=pruned_tree_path,
                 falignment=current_fasta,
                 fdates=current_metadata,
@@ -394,8 +415,13 @@ def iterative_timescale(ftree, falignment, fdates,
                 collection_date_field=collection_date_field,
                 rng_seed=rng_seed,
                 negative_tolerance=negative_tolerance,
+                return_plot_tree=iteration_plot_callback is not None,
                 **kwargs
             )
+            if iteration_plot_callback is not None:
+                time_tree, bad_tips, plot_tree = timescale_result
+            else:
+                time_tree, bad_tips = timescale_result
         except Exception as e:
             err_str = str(e).lower()
             recoverable = clock_filter is not None and (
@@ -406,7 +432,7 @@ def iterative_timescale(ftree, falignment, fdates,
             if recoverable:
                 print(f"  TreeTime failed with clock filter: {e}")
                 print("  Falling back to running without clock filter.")
-                time_tree, bad_tips = timescale(
+                timescale_result = timescale(
                     ftree=pruned_tree_path,
                     falignment=current_fasta,
                     fdates=current_metadata,
@@ -420,8 +446,13 @@ def iterative_timescale(ftree, falignment, fdates,
                     collection_date_field=collection_date_field,
                     rng_seed=rng_seed,
                     negative_tolerance=negative_tolerance,
+                    return_plot_tree=iteration_plot_callback is not None,
                     **kwargs
                 )
+                if iteration_plot_callback is not None:
+                    time_tree, bad_tips, plot_tree = timescale_result
+                else:
+                    time_tree, bad_tips = timescale_result
             else:
                 raise
 
@@ -472,6 +503,12 @@ def iterative_timescale(ftree, falignment, fdates,
         # Check convergence: no clock filter outliers AND no future-placed tips
         if not all_bad_this_iter:
             print(f"Converged after {iteration} iteration(s). No outliers or future-placed tips.")
+            if iteration_plot_callback is not None:
+                iteration_plot_callback(
+                    iteration,
+                    plot_tree,
+                    pd.DataFrame(columns=['iteration', 'name', 'diagnosis']),
+                )
             break
 
         print(f"  Clock filter outliers: {len(bad_tips)}")
@@ -492,6 +529,9 @@ def iterative_timescale(ftree, falignment, fdates,
             iter_df = pd.DataFrame({'name': bad_tips, 'iteration': iteration,
                                     'diagnosis': 'clock_filter'})
 
+        if 'diagnosis' not in iter_df.columns:
+            iter_df['diagnosis'] = 'clock_filter'
+
         # Add future-placed tips to the outlier DataFrame
         if future_tips:
             future_records = []
@@ -505,6 +545,9 @@ def iterative_timescale(ftree, falignment, fdates,
 
         iter_df['iteration'] = iteration
         all_outliers.append(iter_df)
+
+        if iteration_plot_callback is not None:
+            iteration_plot_callback(iteration, plot_tree, iter_df)
 
         # Use all_bad_this_iter for filtering (both clock outliers and future-placed)
         bad_tips = all_bad_this_iter
@@ -805,7 +848,7 @@ def plot_root_to_tip(time_tree, outliers_df=None):
     return fig, ax
 
 
-def plot_temporal_tree(time_tree):
+def plot_temporal_tree(time_tree, outliers_df=None):
     """
     Plot temporal tree using baltic with a cosmetic calendar time axis.
 
@@ -826,6 +869,7 @@ def plot_temporal_tree(time_tree):
     """
     import baltic as bt
 
+    time_tree = copy.deepcopy(time_tree)
     tips = time_tree.tree.get_terminals()
     nleafs = len(tips)
 
@@ -853,6 +897,40 @@ def plot_temporal_tree(time_tree):
     x_attr = lambda k: k.absoluteTime
     bt_tree.plotTree(ax, x_attr=x_attr, colour='k', width=1)
     bt_tree.plotPoints(ax, x_attr=x_attr, size=20, colour='w', zorder=100)
+
+    if outliers_df is not None and 'name' in outliers_df.columns:
+        diagnosis_col = 'diagnosis' in outliers_df.columns
+        clock_names = set(outliers_df.loc[
+            ~outliers_df['diagnosis'].eq('placed_in_future'), 'name'
+        ].astype(str)) if diagnosis_col else set(outliers_df['name'].astype(str))
+        future_names = set(outliers_df.loc[
+            outliers_df['diagnosis'].eq('placed_in_future'), 'name'
+        ].astype(str)) if diagnosis_col else set()
+
+        for name, colour, label in (
+            (clock_names, 'orange', 'clock outlier removed'),
+            (future_names, 'red', 'tip placed in future'),
+        ):
+            if not name:
+                continue
+            bt_tree.plotPoints(
+                ax,
+                x_attr=x_attr,
+                size=45,
+                colour=colour,
+                zorder=101,
+                target=lambda k, names=name: getattr(k, 'name', None) in names,
+            )
+
+        bt_tree.addText(
+            ax,
+            x_attr=lambda k: k.absoluteTime + bt_tree.treeHeight * 0.01,
+            text=lambda k: k.name,
+            verticalalignment='center', fontsize=8,
+            target=lambda k: getattr(k, 'name', None) in (
+                clock_names | future_names
+            ),
+        )
 
     # Tip labels only when the tree is small enough to be legible.
     if nleafs < 30 and most_recent is not None:

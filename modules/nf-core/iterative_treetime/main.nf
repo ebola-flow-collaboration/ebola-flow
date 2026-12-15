@@ -34,6 +34,7 @@ process ITERATIVE_TREETIME {
     tuple val(meta), path("all_outliers.tsv"),          emit: outliers
     tuple val(meta), path("root_to_tip.png"),           emit: rtt_plot
     tuple val(meta), path("timetree.png"),              emit: timetree_plot
+    tuple val(meta), path("timetree.iteration_*.png"),  emit: iteration_timetree_plots, optional: true
     tuple val(meta), path("future_tips_warning.txt"),   emit: future_tips_warning, optional: true
     path "versions.yml",                                          emit: versions
 
@@ -101,6 +102,7 @@ process ITERATIVE_TREETIME {
     touch all_outliers.tsv
     touch root_to_tip.png
     touch timetree.png
+    touch timetree.iteration_001.png
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
         treetime: \$(python -c "from importlib.metadata import version; print(version('treetime'))")
